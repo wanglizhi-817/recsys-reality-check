@@ -1,0 +1,14 @@
+{
+  "k": 10,
+  "bootstrap_rounds": 2000,
+  "bootstrap_unit": "user",
+  "seed": 2026,
+  "cold_item_hours": 24.0,
+  "max_p99_latency_ms": 25.0,
+  "max_ope_weight": 10.0,
+  "min_ndcg_ci_low": 0.0,
+  "max_recall_loss": 0.005,
+  "max_coverage_loss": 0.01,
+  "max_cold_recall_loss": 0.005,
+  "min_ope_ess": 500.0
+}

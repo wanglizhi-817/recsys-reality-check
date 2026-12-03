@@ -1,0 +1,27 @@
+# Changelog
+
+## 0.2.0 — 2026-12-03
+
+Industrial-correctness hardening after a P7-level launch review.
+
+### Added
+
+- User-cluster bootstrap with explicit audit metadata.
+- Recall safety promotion gate.
+- Strict `logged_action` contract for OPE.
+- Versioned JSON gate configuration and `--fail-on-hold`.
+- Result schema version and explicit logged-slate evidence boundary.
+- Full Chinese README with visible language switching.
+
+### Fixed
+
+- Data-integrity errors now produce `BLOCKED`, not a waivable `HOLD`.
+- Latency and cost aggregate per request instead of candidate row.
+- Head exposure requires explicit `item_popularity`; candidate frequency is no longer treated as popularity.
+- `report.json` is written for blocked audits as well as successful comparisons.
+- Embedded report JSON is valid and machine-readable.
+
+## 0.1.0 — 2026-12-03
+
+- Initial baseline-relative audit kernel.
+- Ranking metrics, bootstrap intervals, cold/history slices, data checks, OPE diagnostics, system gates and release artifacts.

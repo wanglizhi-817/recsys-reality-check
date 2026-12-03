@@ -1,6 +1,13 @@
 import unittest
 
-from recsys_reality_check.metrics import bootstrap_delta, evaluate_requests, ranking_metrics
+from recsys_reality_check.metrics import (
+    bootstrap_delta,
+    evaluate_requests,
+    ope_metrics,
+    popularity_exposure,
+    ranking_metrics,
+    system_metrics,
+)
 
 
 class MetricsTest(unittest.TestCase):
@@ -25,6 +32,38 @@ class MetricsTest(unittest.TestCase):
         result = bootstrap_delta(baseline, candidate, "ndcg", rounds=100, seed=7)
         self.assertGreater(result["ci_low"], 0)
         self.assertEqual(result["p_improve"], 1.0)
+
+    def test_user_cluster_bootstrap_is_reported(self):
+        requests = {"r1": self.rows, "r2": self.rows}
+        _, baseline = evaluate_requests(requests, "baseline_score", 1)
+        _, candidate = evaluate_requests(requests, "candidate_score", 1)
+        result = bootstrap_delta(
+            baseline, candidate, "ndcg", rounds=50, seed=7, request_clusters={"r1": "u1", "r2": "u1"}
+        )
+        self.assertEqual(result["bootstrap_unit"], "user")
+        self.assertEqual(result["cluster_count"], 1)
+
+    def test_popularity_requires_explicit_signal(self):
+        requests = {"r1": self.rows}
+        self.assertIsNone(popularity_exposure(self.rows, requests, "candidate_score", 1))
+
+    def test_system_metrics_are_request_weighted(self):
+        rows = [
+            {"request_id": "r1", "candidate_latency_ms": "10"},
+            {"request_id": "r1", "candidate_latency_ms": "10"},
+            {"request_id": "r1", "candidate_latency_ms": "10"},
+            {"request_id": "r2", "candidate_latency_ms": "100"},
+        ]
+        result = system_metrics(rows)
+        self.assertGreater(result["candidate_latency_p50_ms"], 40)
+
+    def test_ope_requires_explicit_logged_action(self):
+        rows = [{"reward": "1", "logging_propensity": "0.5", "candidate_probability": "0.5"}]
+        self.assertIsNone(ope_metrics(rows))
+        rows[0]["logged_action"] = "1"
+        result = ope_metrics(rows)
+        self.assertIsNotNone(result)
+        self.assertEqual(result["logged_decisions"], 1)
 
 
 if __name__ == "__main__":

@@ -32,6 +32,9 @@ def run_data_checks(rows: Sequence[Mapping[str, object]], columns: Sequence[str]
     leakage = 0
     negative_age = 0
     invalid_propensity = 0
+    invalid_candidate_probability = 0
+    inconsistent_latency_requests: set[str] = set()
+    logged_actions = Counter()
     for row in rows:
         for column in required:
             if row.get(column) in (None, ""):
@@ -63,6 +66,14 @@ def run_data_checks(rows: Sequence[Mapping[str, object]], columns: Sequence[str]
                 invalid_propensity += not (0 < value <= 1)
             except (TypeError, ValueError):
                 invalid_propensity += 1
+        if row.get("candidate_probability") not in (None, ""):
+            try:
+                value = float(row["candidate_probability"])
+                invalid_candidate_probability += not (0 <= value <= 1)
+            except (TypeError, ValueError):
+                invalid_candidate_probability += 1
+        if str(row.get("logged_action", "")).strip().lower() in {"1", "true", "yes", "y"}:
+            logged_actions[str(row.get("request_id", ""))] += 1
 
     def add(severity: str, code: str, count: int, detail: str) -> None:
         if count:
@@ -75,6 +86,25 @@ def run_data_checks(rows: Sequence[Mapping[str, object]], columns: Sequence[str]
     add("error", "feature_time_leakage", leakage, "feature_time is later than event_time")
     add("error", "negative_item_age", negative_age, "item_age_hours is negative")
     add("error", "invalid_propensity", invalid_propensity, "logging_propensity must be in (0, 1]")
+    add("error", "invalid_candidate_probability", invalid_candidate_probability, "candidate_probability must be in [0, 1]")
+
+    latency_by_request: dict[str, set[float]] = defaultdict(set)
+    for row in rows:
+        if row.get("candidate_latency_ms") not in (None, ""):
+            try:
+                latency_by_request[str(row.get("request_id", ""))].add(round(float(row["candidate_latency_ms"]), 6))
+            except (TypeError, ValueError):
+                pass
+    inconsistent_latency_requests = {request_id for request_id, values in latency_by_request.items() if len(values) > 1}
+    add("warning", "inconsistent_request_latency", len(inconsistent_latency_requests), "candidate_latency_ms varies across rows in the same request; audit uses the request maximum")
+
+    if any(column in columns for column in ("reward", "logging_propensity", "candidate_probability")):
+        if "logged_action" not in columns:
+            issues.append({"severity": "warning", "code": "ope_missing_logged_action", "count": 1, "detail": "OPE is disabled until the observed action is explicitly marked"})
+        else:
+            wrong = sum(count != 1 for count in logged_actions.values())
+            missing = len({str(row.get("request_id", "")) for row in rows}) - len(logged_actions)
+            add("error", "invalid_logged_action_count", wrong + missing, "OPE requires exactly one logged_action per request")
 
     suspicious = [column for column in columns if column.lower().startswith(("future_", "post_", "after_"))]
     if suspicious:

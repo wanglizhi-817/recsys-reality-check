@@ -16,6 +16,7 @@ class AuditTest(unittest.TestCase):
             result = audit_file(source, root / "report", AuditConfig(bootstrap_rounds=100))
             self.assertEqual(result["decision"], "HOLD")
             failed = {gate["name"] for gate in result["gates"] if gate["status"] == "FAIL"}
+            self.assertIn("Recall safety", failed)
             self.assertIn("Cold-item safety", failed)
             self.assertIn("Serving latency", failed)
             for name in ("report.html", "report.json", "decision_card.md"):
@@ -38,6 +39,14 @@ class AuditTest(unittest.TestCase):
             result = audit_file(source, root / "report", AuditConfig(bootstrap_rounds=10))
             data_gate = next(gate for gate in result["gates"] if gate["name"] == "Data integrity")
             self.assertEqual(data_gate["status"], "FAIL")
+            self.assertEqual(result["decision"], "BLOCKED")
+
+    def test_unknown_config_key_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "config.json"
+            path.write_text('{"not_a_real_gate": 1}')
+            with self.assertRaises(ValueError):
+                AuditConfig.from_json(path)
 
 
 if __name__ == "__main__":

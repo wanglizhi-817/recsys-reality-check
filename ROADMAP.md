@@ -12,13 +12,23 @@ The project grows by failure modes, not by metric count.
 - [x] Latency/cost gates
 - [x] HTML, JSON and Markdown artifacts
 
+## v0.2 — Industrial correctness hardening
+
+- [x] User-cluster bootstrap
+- [x] Recall safety gate and `BLOCKED` data errors
+- [x] Request-level latency aggregation
+- [x] Explicit popularity signal instead of candidate-frequency proxy
+- [x] OPE restricted to marked logged actions
+- [x] Versioned JSON gate configuration and strict CI mode
+- [x] Explicit logged-slate evidence boundary
+
 ## v0.2 — Distribution and slate health
 
 - [ ] Train-serving PSI and drift fingerprints
 - [ ] Author/category concentration and intra-list diversity
 - [ ] Repetition, fatigue and session-level metrics
-- [ ] Config file for custom gates and waivers
-- [ ] Strict CI mode and GitHub annotations
+- [x] Config file for custom gate thresholds
+- [ ] Signed waivers and GitHub annotations
 
 ## v0.3 — Modern RecSys modules
 

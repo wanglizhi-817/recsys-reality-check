@@ -82,12 +82,20 @@ def cold_recall(
 
 def popularity_exposure(
     rows: Sequence[Mapping[str, object]], requests: Mapping[str, Sequence[Mapping[str, object]]], score_column: str, k: int
-) -> float:
-    counts = Counter(str(row.get("item_id", "")) for row in rows)
-    if not counts:
-        return 0.0
-    head_count = max(1, math.ceil(len(counts) * 0.1))
-    head = {item for item, _ in counts.most_common(head_count)}
+) -> float | None:
+    """Return top-decile popularity exposure only when an explicit popularity signal exists.
+
+    Candidate frequency is an availability signal, not item popularity. Using it as a
+    popularity proxy can invert the interpretation when retrieval policies differ.
+    """
+    if not rows or any(row.get("item_popularity") in (None, "") for row in rows):
+        return None
+    item_popularity: dict[str, float] = {}
+    for row in rows:
+        item = str(row.get("item_id", ""))
+        item_popularity[item] = max(item_popularity.get(item, float("-inf")), _finite(row.get("item_popularity")))
+    head_count = max(1, math.ceil(len(item_popularity) * 0.1))
+    head = {item for item, _ in sorted(item_popularity.items(), key=lambda pair: pair[1], reverse=True)[:head_count]}
     exposed: list[str] = []
     for group in requests.values():
         ranked = sorted(group, key=lambda row: _finite(row.get(score_column)), reverse=True)[:k]
@@ -112,29 +120,59 @@ def bootstrap_delta(
     metric: str,
     rounds: int,
     seed: int,
+    request_clusters: Mapping[str, str] | None = None,
 ) -> dict[str, float]:
     keys = sorted(set(baseline) & set(candidate))
     deltas = [candidate[key][metric] - baseline[key][metric] for key in keys]
     observed = mean(deltas) if deltas else 0.0
     if not deltas or rounds <= 0:
-        return {"delta": observed, "ci_low": observed, "ci_high": observed, "p_improve": float(observed > 0)}
+        return {
+            "delta": observed,
+            "ci_low": observed,
+            "ci_high": observed,
+            "p_improve": float(observed > 0),
+            "bootstrap_unit": "user" if request_clusters else "request",
+            "cluster_count": len(set(request_clusters.values())) if request_clusters else len(deltas),
+        }
     rng = random.Random(seed)
-    sampled = [mean(rng.choice(deltas) for _ in deltas) for _ in range(rounds)]
+    if request_clusters:
+        cluster_values: dict[str, list[float]] = defaultdict(list)
+        for request_id, delta in zip(keys, deltas):
+            cluster_values[str(request_clusters.get(request_id, request_id))].append(delta)
+        clusters = sorted(cluster_values)
+        sampled = []
+        for _ in range(rounds):
+            draw = [rng.choice(clusters) for _ in clusters]
+            values = [value for cluster in draw for value in cluster_values[cluster]]
+            sampled.append(mean(values))
+        bootstrap_unit = "user"
+        cluster_count = len(clusters)
+    else:
+        sampled = [mean(rng.choice(deltas) for _ in deltas) for _ in range(rounds)]
+        bootstrap_unit = "request"
+        cluster_count = len(deltas)
     return {
         "delta": observed,
         "ci_low": percentile(sampled, 0.025),
         "ci_high": percentile(sampled, 0.975),
         "p_improve": sum(value > 0 for value in sampled) / len(sampled),
+        "bootstrap_unit": bootstrap_unit,
+        "cluster_count": cluster_count,
     }
 
 
 def system_metrics(rows: Sequence[Mapping[str, object]]) -> dict[str, float | None]:
+    """Aggregate system metrics at request level, not candidate-row level."""
+    grouped: dict[str, list[Mapping[str, object]]] = defaultdict(list)
+    for row in rows:
+        grouped[str(row.get("request_id", ""))].append(row)
+
     def values(column: str) -> list[float]:
         result = []
-        for row in rows:
-            raw = row.get(column)
-            if raw not in (None, ""):
-                result.append(_finite(raw))
+        for group in grouped.values():
+            observed = [_finite(row.get(column)) for row in group if row.get(column) not in (None, "")]
+            if observed:
+                result.append(max(observed))
         return result
 
     candidate_latency = values("candidate_latency_ms")
@@ -148,16 +186,28 @@ def system_metrics(rows: Sequence[Mapping[str, object]]) -> dict[str, float | No
     }
 
 
+def _truthy(value: object) -> bool:
+    return str(value).strip().lower() in {"1", "true", "yes", "y"}
+
+
 def ope_metrics(rows: Sequence[Mapping[str, object]], max_weight: float = 20.0) -> dict[str, float] | None:
-    required = ("reward", "logging_propensity", "candidate_probability")
-    if not rows or not all(all(row.get(column) not in (None, "") for column in required) for row in rows):
+    """Estimate policy value from one explicitly marked logged action per decision.
+
+    Candidate-set rows are not independent logged decisions. OPE is therefore disabled
+    unless `logged_action` identifies the action whose reward and propensity were observed.
+    """
+    required = ("reward", "logging_propensity", "candidate_probability", "logged_action")
+    if not rows or not all(column in rows[0] for column in required):
+        return None
+    logged_rows = [row for row in rows if _truthy(row.get("logged_action"))]
+    if not logged_rows or not all(all(row.get(column) not in (None, "") for column in required[:-1]) for row in logged_rows):
         return None
     weights: list[float] = []
     rewards: list[float] = []
     direct: list[float] = []
     corrections: list[float] = []
-    has_reward_model = all(row.get("reward_model_prediction") not in (None, "") for row in rows)
-    for row in rows:
+    has_reward_model = all(row.get("reward_model_prediction") not in (None, "") for row in logged_rows)
+    for row in logged_rows:
         propensity = max(_finite(row.get("logging_propensity")), 1e-9)
         weight = min(max_weight, _finite(row.get("candidate_probability")) / propensity)
         reward = _finite(row.get("reward"))
@@ -170,7 +220,7 @@ def ope_metrics(rows: Sequence[Mapping[str, object]], max_weight: float = 20.0) 
     ips = mean(weight * reward for weight, reward in zip(weights, rewards))
     snips = sum(weight * reward for weight, reward in zip(weights, rewards)) / max(1e-9, sum(weights))
     ess = sum(weights) ** 2 / max(1e-9, sum(weight**2 for weight in weights))
-    result = {"ips": ips, "snips": snips, "ess": ess, "max_weight": max(weights)}
+    result = {"ips": ips, "snips": snips, "ess": ess, "max_weight": max(weights), "logged_decisions": len(logged_rows)}
     if has_reward_model:
         result["doubly_robust"] = mean(direct) + mean(corrections)
     return result

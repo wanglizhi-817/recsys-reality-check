@@ -25,6 +25,7 @@ One row is one candidate item considered in one recommendation request.
 | `feature_time` | Detect point-in-time leakage; must not exceed `event_time` |
 | `user_history_length` | Audit who benefits from sequence complexity |
 | `item_age_hours` | Cold/fresh inventory evaluation |
+| `item_popularity` | Explicit historical popularity used for head-exposure analysis; candidate frequency is never used as a proxy |
 | `baseline_latency_ms` | System comparison |
 | `candidate_latency_ms` | P50/P99 promotion gate |
 | `candidate_cost_micros` | Unit economics |
@@ -35,6 +36,7 @@ One row is one candidate item considered in one recommendation request.
 | Column | Meaning |
 |---|---|
 | `reward` | Observed outcome for the logged action |
+| `logged_action` | Exactly one marked observed action per request; OPE is disabled without it |
 | `logging_propensity` | Probability of the logged action under the logging policy |
 | `candidate_probability` | Probability assigned by the candidate policy to that action |
 | `reward_model_prediction` | Cross-fitted reward-model prediction for DR estimation |
@@ -43,9 +45,19 @@ If propensities are learned rather than logged, record that fact in the model ca
 
 ## Statistical unit
 
-Rows within a request share context, exposure and outcome mechanisms. They are not independent. Confidence intervals therefore resample request-level metric deltas, not individual candidate rows.
+Rows within a request share context, exposure and outcome mechanisms. They are not independent. Repeated requests from the same user are correlated as well. Confidence intervals therefore resample users by default, keeping every request and candidate row inside each sampled user cluster.
 
-For user-level randomized experiments or strongly repeated users, a future release will offer user-cluster bootstrap. Until then, use request bootstrap as a pre-A/B diagnostic and avoid interpreting it as a final causal interval.
+Use `bootstrap_unit: request` only when requests are genuinely independent or user identity is unavailable. Neither bootstrap mode turns logged-slate replay into a causal estimate.
+
+## Evidence boundary
+
+The default audit is **logged-slate replay**: it recomputes baseline and candidate order over exported rows whose labels are observed. It does not know the outcome of items absent from that slate. Consequently:
+
+- it can detect ranking regressions inside the judged slate;
+- it cannot measure true candidate-generation recall for unseen items;
+- labels may still contain position and exposure bias from the logging policy;
+- OPE is only enabled for exactly one explicit `logged_action` per request;
+- randomized online validation remains required.
 
 ## Default gates
 
@@ -53,6 +65,7 @@ For user-level randomized experiments or strongly repeated users, a future relea
 |---|---|
 | Data integrity | zero errors |
 | Overall ranking | NDCG delta 95% bootstrap lower bound > 0 |
+| Recall safety | delta >= -0.01 |
 | Catalog coverage | delta >= -0.02 |
 | Cold-item recall | delta >= -0.01 |
 | Candidate P99 latency | <= 30 ms |

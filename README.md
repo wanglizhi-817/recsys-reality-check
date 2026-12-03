@@ -1,5 +1,7 @@
 <div align="center">
 
+**🌐 [English](README.md) · [简体中文](README_zh-CN.md)**
+
 # RecSys Reality Check
 
 ### Stop shipping AUC. Ship evidence.
@@ -11,7 +13,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Zero dependencies](https://img.shields.io/badge/runtime_dependencies-0-0b927d)](pyproject.toml)
 
-[中文说明](README_zh-CN.md) · [Industrial protocol](docs/industrial-protocol.md) · [Architecture](docs/architecture.md) · [Roadmap](ROADMAP.md)
+[Industrial protocol](docs/industrial-protocol.md) · [Architecture](docs/architecture.md) · [Roadmap](ROADMAP.md) · [Changelog](CHANGELOG.md)
 
 </div>
 
@@ -63,6 +65,7 @@ Expected decision:
 Decision: HOLD
   PASS  Data integrity: 0 (threshold: 0 errors)
   PASS  Overall ranking: ... (threshold: 95% CI lower bound > 0)
+  FAIL  Recall safety: ... (threshold: delta >= -0.01)
   FAIL  Cold-item safety: ... (threshold: delta >= -0.01)
   FAIL  Serving latency: ... (threshold: P99 <= 30 ms)
 ```
@@ -73,12 +76,12 @@ The demo is deliberately realistic: the candidate wins aggregate ranking metrics
 
 | Layer | Checks | Why senior reviewers care |
 |---|---|---|
-| Evidence | Request-level bootstrap CI and probability of improvement | Prevents noisy point estimates from becoming launches |
+| Evidence | User-cluster bootstrap CI and probability of improvement | Respects repeated requests from the same user |
 | Ranking | NDCG, Recall, Hit Rate, MRR, catalog coverage | Compares the actual candidate against the baseline |
 | Inventory | Cold-item recall and head-item exposure | Finds gains funded by starving new or tail supply |
 | Users | NDCG by history length: `0-9`, `10-49`, `50-199`, `200+` | Shows whether long-sequence complexity helps the intended population |
 | Data trust | Missing values, duplicates, invalid scores, temporal leakage, split overlap | Blocks invalid experiments before metric discussion |
-| Policy | IPS, SNIPS, Doubly Robust, ESS, max importance weight (optional) | Tells you when logged policy data cannot support the counterfactual question |
+| Policy | IPS, SNIPS, Doubly Robust, ESS, max importance weight on explicitly marked logged actions | Prevents candidate rows from being misread as independent decisions |
 | System | Candidate P50/P99 latency and mean cost | Treats tail latency and unit economics as product metrics |
 | Release | Configurable promotion gates | Produces a repeatable artifact for model review and CI |
 
@@ -95,14 +98,14 @@ request_id,user_id,item_id,event_time,label,baseline_score,candidate_score
 Recommended production columns:
 
 ```csv
-feature_time,user_history_length,item_age_hours,
+feature_time,user_history_length,item_age_hours,item_popularity,
 baseline_latency_ms,candidate_latency_ms,candidate_cost_micros
 ```
 
 Optional off-policy evaluation columns:
 
 ```csv
-reward,logging_propensity,candidate_probability,reward_model_prediction
+logged_action,reward,logging_propensity,candidate_probability,reward_model_prediction
 ```
 
 See [the complete schema and logging contract](docs/industrial-protocol.md#logging-contract).
@@ -112,8 +115,10 @@ See [the complete schema and logging contract](docs/industrial-protocol.md#loggi
 ```bash
 recsys-check audit nightly/export.csv \
   --out-dir artifacts/release-candidate \
+  --config examples/strict-gates.json \
   --bootstrap 2000 \
-  --max-p99-latency-ms 25
+  --max-p99-latency-ms 25 \
+  --fail-on-hold
 ```
 
 Archive these three files with the model release:
@@ -122,12 +127,12 @@ Archive these three files with the model release:
 - `report.json` — automation and dashboards
 - `decision_card.md` — pull request / model card summary
 
-`BLOCKED` returns exit code 2. `HOLD` returns 0 by default because a failed business gate may require an explicit, documented waiver rather than a broken pipeline. Strict CI exit semantics are on the roadmap.
+`BLOCKED` returns exit code 2. `HOLD` returns 0 by default because a business gate may require a documented waiver; add `--fail-on-hold` to return exit code 3 in strict CI.
 
 ## Design principles
 
 1. **Baseline-relative, not leaderboard-first.** Production decisions compare a candidate to the system it replaces.
-2. **Request is the uncertainty unit.** Candidate rows inside one request are not independent samples.
+2. **Cluster on the deployment unit.** The default bootstrap resamples users, preserving repeated requests and every candidate row within a request.
 3. **Every aggregate win needs slices.** New users, cold items, and history-rich users can move in opposite directions.
 4. **Abstention is a feature.** If overlap or data quality is insufficient, the correct answer is “the logs cannot tell us”.
 5. **Offline is a gate, not a verdict.** Randomized online validation remains the gold standard.
@@ -139,6 +144,10 @@ Archive these three files with the model release:
 - Not an “offline A/B test” that promises causal truth from arbitrary logs.
 - Not a replacement for randomized experiments.
 - Not a dashboard that hides assumptions behind a single green number.
+
+The default mode is explicitly **logged-slate replay**. It evaluates reordered items inside the exported, judged slate. It cannot identify outcomes for unseen items and does not remove exposure or position bias. Use logged propensities/OPE when its assumptions hold, and use a randomized online test for the launch decision.
+
+The v0.x runner loads a local CSV into memory and is intended for controlled release-review extracts, not billion-row warehouse scans. For very large traffic, build a representative request/user sample upstream and preserve the sampling contract. Warehouse and distributed adapters belong in v0.3; hiding this scale boundary would be less industrial, not more.
 
 ## Roadmap
 

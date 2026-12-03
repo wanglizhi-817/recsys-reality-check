@@ -70,7 +70,10 @@ def build_html(result: Mapping[str, object]) -> str:
     latency = system.get("candidate_latency_p99_ms") if isinstance(system, Mapping) else None
     failed = [gate for gate in result.get("gates", []) if gate.get("status") == "FAIL"]
     failed_names = ", ".join(str(gate.get("name")) for gate in failed) or "None"
-    payload = html.escape(json.dumps(result, ensure_ascii=False))
+    assumptions = result.get("assumptions", {})
+    bootstrap_unit = assumptions.get("bootstrap_unit", "request") if isinstance(assumptions, Mapping) else "request"
+    scope_warning = assumptions.get("warning", "") if isinstance(assumptions, Mapping) else ""
+    payload = json.dumps(result, ensure_ascii=False).replace("</", "<\\/")
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>RecSys Reality Check</title><style>
@@ -94,6 +97,7 @@ main{{padding:30px 24px 70px}} h2{{margin:34px 0 12px;font-size:23px}} .metrics{
 <main class="wrap"><section class="decision"><div class="panel decision-card"><div class="decision-label">PROMOTION DECISION</div><div class="decision-value">{decision}</div><div>Failed gates: {html.escape(failed_names)}</div></div><div class="panel stats">
 <div class="stat"><span>Rows</span><b>{summary.get('rows',0):,}</b></div><div class="stat"><span>Requests</span><b>{summary.get('requests',0):,}</b></div><div class="stat"><span>Users</span><b>{summary.get('users',0):,}</b></div><div class="stat"><span>Items</span><b>{summary.get('items',0):,}</b></div>
 </div></section><h2>Candidate vs. baseline</h2><section class="metrics">{metrics}</section>
+<div class="callout" style="margin-top:16px"><b>Evidence boundary:</b> logged-slate replay with <b>{html.escape(str(bootstrap_unit))}-cluster bootstrap</b>. {html.escape(str(scope_warning))}</div>
 <h2>Promotion gates</h2><section class="panel"><table><thead><tr><th>Status</th><th>Gate</th><th>Observed</th><th>Threshold</th></tr></thead><tbody>{gates}</tbody></table></section>
 <section class="grid2"><div><h2>Long-history slices</h2><div class="panel"><table><thead><tr><th>History</th><th>Baseline NDCG</th><th>Candidate NDCG</th><th>Delta</th></tr></thead><tbody>{_history_rows(result)}</tbody></table></div></div>
 <div><h2>Production signals</h2><div class="panel"><table><tr><td>Cold-item recall delta</td><td><b>{_fmt(cold_delta)}</b></td></tr><tr><td>Candidate latency P99</td><td><b>{_fmt(latency,2)} ms</b></td></tr><tr><td>Candidate mean cost</td><td><b>{_fmt(system.get('candidate_cost_mean_micros') if isinstance(system,Mapping) else None,2)} μs-equivalent</b></td></tr><tr><td>Head exposure (candidate)</td><td><b>{_fmt(slices.get('head_exposure_candidate') if isinstance(slices,Mapping) else None)}</b></td></tr></table></div></div></section>
@@ -104,6 +108,7 @@ main{{padding:30px 24px 70px}} h2{{margin:34px 0 12px;font-size:23px}} .metrics{
 
 def write_reports(result: Mapping[str, object], output_dir: Path) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
+    (output_dir / "report.json").write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
     html_path = output_dir / "report.html"
     html_path.write_text(build_html(result), encoding="utf-8")
     decision = result.get("decision", "BLOCKED")

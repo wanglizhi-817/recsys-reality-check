@@ -8,7 +8,7 @@ flowchart LR
   A --> C[Request grouping]
   C --> D[Baseline metrics]
   C --> E[Candidate metrics]
-  D --> F[Request bootstrap]
+  D --> F[User-cluster bootstrap]
   E --> F
   C --> G[Cold/history/popularity slices]
   A --> H[OPE support diagnostics]
@@ -26,7 +26,7 @@ flowchart LR
 ## Package boundaries
 
 - `checks.py`: assertions about whether the log is fit for evaluation.
-- `metrics.py`: pure functions for ranking, slices, uncertainty, system metrics and optional OPE.
+- `metrics.py`: pure functions for ranking, cluster-aware uncertainty, slices, request-level system metrics and strict optional OPE.
 - `gates.py`: explicit production policy; it does not compute metrics.
 - `audit.py`: orchestration and stable result schema.
 - `report.py`: human and machine-readable release artifacts.

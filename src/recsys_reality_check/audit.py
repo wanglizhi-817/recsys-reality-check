@@ -29,6 +29,26 @@ class AuditConfig:
     cold_item_hours: float = 24.0
     max_p99_latency_ms: float = 30.0
     max_ope_weight: float = 20.0
+    bootstrap_unit: str = "user"
+    min_ndcg_ci_low: float = 0.0
+    max_recall_loss: float = 0.01
+    max_coverage_loss: float = 0.02
+    max_cold_recall_loss: float = 0.01
+    min_ope_ess: float = 100.0
+
+    @classmethod
+    def from_json(cls, path: str | Path) -> "AuditConfig":
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+        if not isinstance(payload, dict):
+            raise ValueError("config must be a JSON object")
+        allowed = set(cls.__dataclass_fields__)
+        unknown = sorted(set(payload) - allowed)
+        if unknown:
+            raise ValueError(f"unknown config keys: {', '.join(unknown)}")
+        config = cls(**payload)
+        if config.bootstrap_unit not in {"request", "user"}:
+            raise ValueError("bootstrap_unit must be 'request' or 'user'")
+        return config
 
 
 def _read_csv(path: Path) -> tuple[list[dict[str, str]], list[str]]:
@@ -55,23 +75,36 @@ def audit_file(input_path: str | Path, output_dir: str | Path, config: AuditConf
     required = {"request_id", "user_id", "item_id", "event_time", "label", "baseline_score", "candidate_score"}
     if not required.issubset(columns):
         result: dict[str, object] = {
+            "schema_version": "1.1",
             "decision": "BLOCKED",
             "input": str(source),
             "config": asdict(config),
             "summary": {"rows": len(rows), "requests": 0, "items": 0, "users": 0},
             "issues": issues,
             "gates": [],
+            "assumptions": {
+                "evaluation_mode": "logged_slate_replay",
+                "causal_claim": False,
+                "warning": "Required columns are missing; no model comparison was performed.",
+            },
         }
         write_reports(result, out)
         return result
 
     requests = _request_groups(rows)
+    request_users = {request_id: str(group[0].get("user_id", request_id)) for request_id, group in requests.items() if group}
+    clusters = request_users if config.bootstrap_unit == "user" else None
     baseline, baseline_per_request = evaluate_requests(requests, "baseline_score", config.k)
     candidate, candidate_per_request = evaluate_requests(requests, "candidate_score", config.k)
     comparison = {}
     for metric in ("ndcg", "recall", "hit_rate", "mrr"):
         comparison[metric] = bootstrap_delta(
-            baseline_per_request, candidate_per_request, metric, config.bootstrap_rounds, config.seed
+            baseline_per_request,
+            candidate_per_request,
+            metric,
+            config.bootstrap_rounds,
+            config.seed,
+            request_clusters=clusters,
         )
         comparison[metric].update({"baseline": baseline[metric], "candidate": candidate[metric]})
     comparison["coverage"] = {
@@ -97,9 +130,18 @@ def audit_file(input_path: str | Path, output_dir: str | Path, config: AuditConf
     }
     system = system_metrics(rows)
     ope = ope_metrics(rows, config.max_ope_weight)
-    decision, gates = promotion_gates(issues, comparison, slices, system, ope, config.max_p99_latency_ms)
+    thresholds = {
+        "min_ndcg_ci_low": config.min_ndcg_ci_low,
+        "max_recall_loss": config.max_recall_loss,
+        "max_coverage_loss": config.max_coverage_loss,
+        "max_cold_recall_loss": config.max_cold_recall_loss,
+        "max_p99_latency_ms": config.max_p99_latency_ms,
+        "min_ope_ess": config.min_ope_ess,
+    }
+    decision, gates = promotion_gates(issues, comparison, slices, system, ope, thresholds)
 
     result = {
+        "schema_version": "1.1",
         "decision": decision,
         "input": str(source),
         "config": asdict(config),
@@ -115,8 +157,14 @@ def audit_file(input_path: str | Path, output_dir: str | Path, config: AuditConf
         "system": system,
         "ope": ope,
         "gates": gates,
+        "assumptions": {
+            "evaluation_mode": "logged_slate_replay",
+            "judgment_scope": "only exported candidate rows with observed labels",
+            "causal_claim": False,
+            "bootstrap_unit": config.bootstrap_unit,
+            "warning": "Metrics do not identify outcomes for unseen items; randomized online validation is still required.",
+        },
     }
     out.mkdir(parents=True, exist_ok=True)
-    (out / "report.json").write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
     write_reports(result, out)
     return result
