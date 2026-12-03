@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1 — 2026-12-04
+
+- Block empty exports, invalid/non-finite labels and empty identifiers
+- Validate release-configuration ranges before audit execution
+- Rewrite English and Chinese READMEs around evidence scope, release gates and measurable operational value
+
 ## 0.2.0 — 2026-12-03
 
 Industrial-correctness hardening after a P7-level launch review.

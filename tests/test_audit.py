@@ -48,6 +48,26 @@ class AuditTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 AuditConfig.from_json(path)
 
+    def test_empty_and_invalid_label_exports_are_blocked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "empty.csv"
+            source.write_text("request_id,user_id,item_id,event_time,label,baseline_score,candidate_score\n")
+            result = audit_file(source, root / "empty-report", AuditConfig(bootstrap_rounds=10))
+            self.assertEqual(result["decision"], "BLOCKED")
+            source = generate_demo(root / "bad.csv", requests=4, candidates=3)
+            with source.open(newline="", encoding="utf-8") as stream:
+                rows = list(csv.DictReader(stream))
+                columns = list(rows[0])
+            rows[0]["label"] = "NaN"
+            with source.open("w", newline="", encoding="utf-8") as stream:
+                writer = csv.DictWriter(stream, fieldnames=columns)
+                writer.writeheader()
+                writer.writerows(rows)
+            result = audit_file(source, root / "bad-report", AuditConfig(bootstrap_rounds=10))
+            self.assertEqual(result["decision"], "BLOCKED")
+            self.assertIn("invalid_label", {issue["code"] for issue in result["issues"]})
+
 
 if __name__ == "__main__":
     unittest.main()

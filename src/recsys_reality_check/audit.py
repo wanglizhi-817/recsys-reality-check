@@ -48,6 +48,14 @@ class AuditConfig:
         config = cls(**payload)
         if config.bootstrap_unit not in {"request", "user"}:
             raise ValueError("bootstrap_unit must be 'request' or 'user'")
+        if config.k <= 0 or config.bootstrap_rounds <= 0:
+            raise ValueError("k and bootstrap_rounds must be positive")
+        if config.cold_item_hours < 0 or config.max_p99_latency_ms <= 0 or config.max_ope_weight <= 0:
+            raise ValueError("cold_item_hours must be non-negative and system/OPE limits must be positive")
+        if any(value < 0 for value in (
+            config.max_recall_loss, config.max_coverage_loss, config.max_cold_recall_loss, config.min_ope_ess,
+        )):
+            raise ValueError("loss tolerances and min_ope_ess must be non-negative")
         return config
 
 

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "recsys-reality-check"
-version = "0.2.0"
-description = "Production-readiness audits for recommender-system changes. Stop shipping AUC. Ship evidence."
+version = "0.2.1"
+description = "Pre-release evidence gates for recommender-system changes"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }

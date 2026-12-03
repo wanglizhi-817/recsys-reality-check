@@ -23,6 +23,8 @@ def run_data_checks(rows: Sequence[Mapping[str, object]], columns: Sequence[str]
     if missing_columns:
         issues.append({"severity": "error", "code": "missing_columns", "count": len(missing_columns), "detail": ", ".join(missing_columns)})
         return issues
+    if not rows:
+        return [{"severity": "error", "code": "empty_export", "count": 1, "detail": "audit input has no candidate rows"}]
 
     missing = Counter()
     bad_time = 0
@@ -33,6 +35,8 @@ def run_data_checks(rows: Sequence[Mapping[str, object]], columns: Sequence[str]
     negative_age = 0
     invalid_propensity = 0
     invalid_candidate_probability = 0
+    invalid_label = 0
+    empty_identifier = 0
     inconsistent_latency_requests: set[str] = set()
     logged_actions = Counter()
     for row in rows:
@@ -40,6 +44,7 @@ def run_data_checks(rows: Sequence[Mapping[str, object]], columns: Sequence[str]
             if row.get(column) in (None, ""):
                 missing[column] += 1
         key = (str(row.get("request_id", "")), str(row.get("item_id", "")))
+        empty_identifier += any(not str(row.get(column, "")).strip() for column in ("request_id", "user_id", "item_id"))
         if key in seen:
             duplicates += 1
         seen.add(key)
@@ -55,6 +60,11 @@ def run_data_checks(rows: Sequence[Mapping[str, object]], columns: Sequence[str]
                     bad_scores[column] += 1
             except (TypeError, ValueError):
                 bad_scores[column] += 1
+        try:
+            label = float(row.get("label", ""))
+            invalid_label += not (math.isfinite(label) and label >= 0)
+        except (TypeError, ValueError):
+            invalid_label += 1
         if row.get("item_age_hours") not in (None, ""):
             try:
                 negative_age += float(row["item_age_hours"]) < 0
@@ -82,6 +92,8 @@ def run_data_checks(rows: Sequence[Mapping[str, object]], columns: Sequence[str]
     add("error", "missing_values", sum(missing.values()), str(dict(missing)))
     add("error", "invalid_event_time", bad_time, "event_time must be ISO-8601")
     add("error", "invalid_scores", sum(bad_scores.values()), str(dict(bad_scores)))
+    add("error", "invalid_label", invalid_label, "label must be finite and non-negative")
+    add("error", "empty_identifier", empty_identifier, "request_id, user_id and item_id must be non-empty")
     add("error", "duplicate_request_item", duplicates, "duplicate (request_id, item_id) rows distort ranking metrics")
     add("error", "feature_time_leakage", leakage, "feature_time is later than event_time")
     add("error", "negative_item_age", negative_age, "item_age_hours is negative")
