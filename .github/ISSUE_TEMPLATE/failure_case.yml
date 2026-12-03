@@ -1,0 +1,29 @@
+name: Production failure case
+description: Propose a sanitized offline-win / online-loss case that the toolkit should catch.
+title: "[failure case]: "
+labels: ["failure-case"]
+body:
+  - type: textarea
+    id: decision
+    attributes:
+      label: Decision that looked safe offline
+      description: What evidence supported promotion?
+    validations:
+      required: true
+  - type: textarea
+    id: failure
+    attributes:
+      label: What failed online
+      description: Describe the regression without proprietary data.
+    validations:
+      required: true
+  - type: textarea
+    id: fixture
+    attributes:
+      label: Minimal sanitized fixture
+      description: What synthetic data would reproduce the failure direction?
+  - type: textarea
+    id: gate
+    attributes:
+      label: Proposed diagnostic or gate
+      description: State assumptions and possible false positives.

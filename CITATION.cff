@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If RecSys Reality Check helps your research or production review, please cite the repository."
+title: "RecSys Reality Check"
+type: software
+authors:
+  - family-names: Wang
+    given-names: Lizhi
+version: 0.1.0
+date-released: 2026-12-03
+url: "https://github.com/wanglizhi-817/recsys-reality-check"
+license: MIT
