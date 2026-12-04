@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2 — 2026-12-04
+
+- Add a release-evidence flow visualization to both READMEs
+
 ## 0.2.1 — 2026-12-04
 
 - Block empty exports, invalid/non-finite labels and empty identifiers

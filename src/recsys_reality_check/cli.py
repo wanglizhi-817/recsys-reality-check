@@ -11,7 +11,7 @@ from .demo import generate_demo
 
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="recsys-check", description="Production-readiness audits for recommender-system changes.")
-    root.add_argument("--version", action="version", version="recsys-reality-check 0.2.1")
+    root.add_argument("--version", action="version", version="recsys-reality-check 0.2.2")
     commands = root.add_subparsers(dest="command", required=True)
 
     demo = commands.add_parser("demo", help="Generate a deterministic industrial-style demo log.")

@@ -2,6 +2,8 @@
 
 English | [简体中文](README_zh-CN.md) | [Evaluation protocol](docs/industrial-protocol.md)
 
+<img src="docs/assets/reality-check-hero.svg" alt="Recommender model release evidence flow" width="100%" />
+
 A pre-release review tool for recommender models. It compares a production baseline and a candidate on the same logged requests, then emits `PASS`, `HOLD`, or `BLOCKED` with auditable evidence.
 
 ## Problem

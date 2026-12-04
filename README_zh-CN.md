@@ -2,6 +2,8 @@
 
 [English](README.md) | 简体中文 | [评测协议](docs/industrial-protocol.md)
 
+<img src="docs/assets/reality-check-hero.svg" alt="推荐模型发布证据流程" width="100%" />
+
 推荐模型上线前评审工具。输入线上基线和候选模型在同一批请求上的排序结果，输出 `PASS / HOLD / BLOCKED`、失败原因和可归档报告。
 
 ## 解决的问题
