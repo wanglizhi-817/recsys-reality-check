@@ -47,6 +47,8 @@ class AuditTest(unittest.TestCase):
             path.write_text('{"not_a_real_gate": 1}')
             with self.assertRaises(ValueError):
                 AuditConfig.from_json(path)
+        with self.assertRaises(ValueError):
+            AuditConfig(bootstrap_rounds=0).validate()
 
     def test_empty_and_invalid_label_exports_are_blocked(self):
         with tempfile.TemporaryDirectory() as tmp:

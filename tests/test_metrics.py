@@ -58,12 +58,28 @@ class MetricsTest(unittest.TestCase):
         self.assertGreater(result["candidate_latency_p50_ms"], 40)
 
     def test_ope_requires_explicit_logged_action(self):
-        rows = [{"reward": "1", "logging_propensity": "0.5", "candidate_probability": "0.5"}]
+        rows = [{"request_id": "r1", "reward": "1", "logging_propensity": "0.5", "candidate_probability": "1"}]
         self.assertIsNone(ope_metrics(rows))
         rows[0]["logged_action"] = "1"
         result = ope_metrics(rows)
         self.assertIsNotNone(result)
         self.assertEqual(result["logged_decisions"], 1)
+
+    def test_doubly_robust_uses_target_expectation_over_all_actions(self):
+        rows = [
+            {"request_id": "r1", "item_id": "a", "logged_action": "1", "reward": "1",
+             "logging_propensity": "0.5", "candidate_probability": "0.75", "reward_model_prediction": "0.6"},
+            {"request_id": "r1", "item_id": "b", "logged_action": "0", "reward": "",
+             "logging_propensity": "", "candidate_probability": "0.25", "reward_model_prediction": "0.2"},
+        ]
+        result = ope_metrics(rows)
+        self.assertIsNotNone(result)
+        self.assertAlmostEqual(result["doubly_robust"], 1.1)
+        self.assertAlmostEqual(result["ips"], 1.5)
+
+    def test_ope_rejects_incomplete_target_policy_mass(self):
+        rows = [{"request_id": "r1", "logged_action": "1", "reward": "1", "logging_propensity": "0.5", "candidate_probability": "0.5"}]
+        self.assertIsNone(ope_metrics(rows))
 
 
 if __name__ == "__main__":

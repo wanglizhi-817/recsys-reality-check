@@ -45,18 +45,20 @@ class AuditConfig:
         unknown = sorted(set(payload) - allowed)
         if unknown:
             raise ValueError(f"unknown config keys: {', '.join(unknown)}")
-        config = cls(**payload)
-        if config.bootstrap_unit not in {"request", "user"}:
+        return cls(**payload).validate()
+
+    def validate(self) -> "AuditConfig":
+        if self.bootstrap_unit not in {"request", "user"}:
             raise ValueError("bootstrap_unit must be 'request' or 'user'")
-        if config.k <= 0 or config.bootstrap_rounds <= 0:
+        if self.k <= 0 or self.bootstrap_rounds <= 0:
             raise ValueError("k and bootstrap_rounds must be positive")
-        if config.cold_item_hours < 0 or config.max_p99_latency_ms <= 0 or config.max_ope_weight <= 0:
+        if self.cold_item_hours < 0 or self.max_p99_latency_ms <= 0 or self.max_ope_weight <= 0:
             raise ValueError("cold_item_hours must be non-negative and system/OPE limits must be positive")
         if any(value < 0 for value in (
-            config.max_recall_loss, config.max_coverage_loss, config.max_cold_recall_loss, config.min_ope_ess,
+            self.max_recall_loss, self.max_coverage_loss, self.max_cold_recall_loss, self.min_ope_ess,
         )):
             raise ValueError("loss tolerances and min_ope_ess must be non-negative")
-        return config
+        return self
 
 
 def _read_csv(path: Path) -> tuple[list[dict[str, str]], list[str]]:

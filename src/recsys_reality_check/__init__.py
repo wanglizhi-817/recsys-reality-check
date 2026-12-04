@@ -3,4 +3,4 @@
 from .audit import AuditConfig, audit_file
 
 __all__ = ["AuditConfig", "audit_file"]
-__version__ = "0.2.2"
+__version__ = "0.3.0"

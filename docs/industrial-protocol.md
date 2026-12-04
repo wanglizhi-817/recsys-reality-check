@@ -38,8 +38,8 @@ One row is one candidate item considered in one recommendation request.
 | `reward` | Observed outcome for the logged action |
 | `logged_action` | Exactly one marked observed action per request; OPE is disabled without it |
 | `logging_propensity` | Probability of the logged action under the logging policy |
-| `candidate_probability` | Probability assigned by the candidate policy to that action |
-| `reward_model_prediction` | Cross-fitted reward-model prediction for DR estimation |
+| `candidate_probability` | Target-policy probability for every candidate; must sum to 1 per request |
+| `reward_model_prediction` | Cross-fitted reward-model prediction for every candidate action used by DR |
 
 If propensities are learned rather than logged, record that fact in the model card. Unobserved confounding remains unidentifiable from the audit alone.
 
@@ -57,6 +57,8 @@ The default audit is **logged-slate replay**: it recomputes baseline and candida
 - it cannot measure true candidate-generation recall for unseen items;
 - labels may still contain position and exposure bias from the logging policy;
 - OPE is only enabled for exactly one explicit `logged_action` per request;
+- target-policy probabilities must cover the whole exported action set and sum to one;
+- DR requires a cross-fitted reward prediction for every candidate, not only the logged action;
 - randomized online validation remains required.
 
 ## Default gates

@@ -41,7 +41,7 @@ feature_time,user_history_length,item_age_hours,item_popularity,
 baseline_latency_ms,candidate_latency_ms,candidate_cost_micros
 ```
 
-只有具备显式 logged action、reward、logging propensity 和 candidate probability 时才启用 IPS/SNIPS/DR。工具不会把候选行错误地当成独立决策样本。
+只有具备显式 logged action、reward、logging propensity 和完整 candidate probability 分布时才启用 IPS/SNIPS/DR。每个请求的目标策略概率必须覆盖全部候选并加总为 1；DR 的直接项对所有候选 action 的 reward model 求目标策略期望。工具不会把候选行错误地当成独立决策样本。
 
 ## 发布 Gate
 

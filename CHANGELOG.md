@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 — 2026-12-04
+
+- Correct slate doubly robust evaluation: integrate the reward model over every target-policy action
+- Require complete per-request candidate probabilities summing to one
+- Reject incomplete logged observations and partial reward-model predictions
+
 ## 0.2.2 — 2026-12-04
 
 - Add a release-evidence flow visualization to both READMEs

@@ -11,7 +11,7 @@ from .demo import generate_demo
 
 def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="recsys-check", description="Production-readiness audits for recommender-system changes.")
-    root.add_argument("--version", action="version", version="recsys-reality-check 0.2.2")
+    root.add_argument("--version", action="version", version="recsys-reality-check 0.3.0")
     commands = root.add_subparsers(dest="command", required=True)
 
     demo = commands.add_parser("demo", help="Generate a deterministic industrial-style demo log.")
@@ -55,7 +55,11 @@ def main(argv: list[str] | None = None) -> int:
         "cold_item_hours": args.cold_hours,
         "max_p99_latency_ms": args.max_p99_latency_ms,
     }
-    config = replace(config, **{key: value for key, value in overrides.items() if value is not None})
+    try:
+        config = replace(config, **{key: value for key, value in overrides.items() if value is not None}).validate()
+    except ValueError as error:
+        print(f"Invalid config: {error}")
+        return 2
     result = audit_file(args.input, args.out_dir, config)
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))

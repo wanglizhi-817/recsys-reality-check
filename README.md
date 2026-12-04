@@ -34,7 +34,7 @@ feature_time,user_history_length,item_age_hours,item_popularity,
 baseline_latency_ms,candidate_latency_ms,candidate_cost_micros
 ```
 
-IPS/SNIPS/DR are enabled only when an explicit logged action, reward, logging propensity, and candidate probability are present.
+IPS/SNIPS/DR require one explicit logged action, its reward and logging propensity, and a complete target-policy probability distribution that sums to one within every request. The DR direct term integrates reward-model predictions over all candidate actions.
 
 ## Release gates
 

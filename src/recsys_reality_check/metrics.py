@@ -199,28 +199,43 @@ def ope_metrics(rows: Sequence[Mapping[str, object]], max_weight: float = 20.0) 
     required = ("reward", "logging_propensity", "candidate_probability", "logged_action")
     if not rows or not all(column in rows[0] for column in required):
         return None
-    logged_rows = [row for row in rows if _truthy(row.get("logged_action"))]
-    if not logged_rows or not all(all(row.get(column) not in (None, "") for column in required[:-1]) for row in logged_rows):
+    grouped: dict[str, list[Mapping[str, object]]] = defaultdict(list)
+    for row in rows:
+        grouped[str(row.get("request_id", ""))].append(row)
+    if not grouped or any(sum(_truthy(row.get("logged_action")) for row in group) != 1 for group in grouped.values()):
         return None
     weights: list[float] = []
     rewards: list[float] = []
-    direct: list[float] = []
+    direct_expectations: list[float] = []
     corrections: list[float] = []
-    has_reward_model = all(row.get("reward_model_prediction") not in (None, "") for row in logged_rows)
-    for row in logged_rows:
-        propensity = max(_finite(row.get("logging_propensity")), 1e-9)
-        weight = min(max_weight, _finite(row.get("candidate_probability")) / propensity)
-        reward = _finite(row.get("reward"))
+    has_reward_model = all(row.get("reward_model_prediction") not in (None, "") for row in rows)
+    for group in grouped.values():
+        if any(row.get("candidate_probability") in (None, "") for row in group):
+            return None
+        probability_mass = sum(_finite(row.get("candidate_probability")) for row in group)
+        if abs(probability_mass - 1.0) > 1e-6:
+            return None
+        logged = next(row for row in group if _truthy(row.get("logged_action")))
+        if logged.get("reward") in (None, "") or logged.get("logging_propensity") in (None, ""):
+            return None
+        propensity = max(_finite(logged.get("logging_propensity")), 1e-9)
+        weight = min(max_weight, _finite(logged.get("candidate_probability")) / propensity)
+        reward = _finite(logged.get("reward"))
         weights.append(weight)
         rewards.append(reward)
         if has_reward_model:
-            prediction = _finite(row.get("reward_model_prediction"))
-            direct.append(prediction)
-            corrections.append(weight * (reward - prediction))
+            direct_expectations.append(sum(
+                _finite(row.get("candidate_probability")) * _finite(row.get("reward_model_prediction"))
+                for row in group
+            ))
+            logged_prediction = _finite(logged.get("reward_model_prediction"))
+            corrections.append(weight * (reward - logged_prediction))
     ips = mean(weight * reward for weight, reward in zip(weights, rewards))
     snips = sum(weight * reward for weight, reward in zip(weights, rewards)) / max(1e-9, sum(weights))
     ess = sum(weights) ** 2 / max(1e-9, sum(weight**2 for weight in weights))
-    result = {"ips": ips, "snips": snips, "ess": ess, "max_weight": max(weights), "logged_decisions": len(logged_rows)}
+    result = {"ips": ips, "snips": snips, "ess": ess, "max_weight": max(weights), "logged_decisions": len(grouped)}
     if has_reward_model:
-        result["doubly_robust"] = mean(direct) + mean(corrections)
+        result["doubly_robust"] = mean(
+            direct + correction for direct, correction in zip(direct_expectations, corrections)
+        )
     return result

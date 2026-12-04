@@ -111,12 +111,39 @@ def run_data_checks(rows: Sequence[Mapping[str, object]], columns: Sequence[str]
     add("warning", "inconsistent_request_latency", len(inconsistent_latency_requests), "candidate_latency_ms varies across rows in the same request; audit uses the request maximum")
 
     if any(column in columns for column in ("reward", "logging_propensity", "candidate_probability")):
-        if "logged_action" not in columns:
-            issues.append({"severity": "warning", "code": "ope_missing_logged_action", "count": 1, "detail": "OPE is disabled until the observed action is explicitly marked"})
+        required_ope = {"reward", "logging_propensity", "candidate_probability", "logged_action"}
+        missing_ope = sorted(required_ope - set(columns))
+        if missing_ope:
+            issues.append({"severity": "error", "code": "ope_missing_columns", "count": len(missing_ope), "detail": ", ".join(missing_ope)})
         else:
             wrong = sum(count != 1 for count in logged_actions.values())
             missing = len({str(row.get("request_id", "")) for row in rows}) - len(logged_actions)
             add("error", "invalid_logged_action_count", wrong + missing, "OPE requires exactly one logged_action per request")
+            grouped_ope: dict[str, list[Mapping[str, object]]] = defaultdict(list)
+            for row in rows:
+                grouped_ope[str(row.get("request_id", ""))].append(row)
+            missing_probability = sum(
+                any(row.get("candidate_probability") in (None, "") for row in group)
+                for group in grouped_ope.values()
+            )
+            bad_probability_mass = 0
+            missing_logged_observation = 0
+            for group in grouped_ope.values():
+                observed = [row for row in group if str(row.get("logged_action", "")).strip().lower() in {"1", "true", "yes", "y"}]
+                if len(observed) == 1:
+                    missing_logged_observation += any(observed[0].get(field) in (None, "") for field in ("reward", "logging_propensity"))
+                if not any(row.get("candidate_probability") in (None, "") for row in group):
+                    try:
+                        mass = sum(float(row["candidate_probability"]) for row in group)
+                        bad_probability_mass += not math.isfinite(mass) or abs(mass - 1.0) > 1e-6
+                    except (TypeError, ValueError):
+                        bad_probability_mass += 1
+            add("error", "ope_missing_candidate_probability", missing_probability, "target-policy probability is required for every candidate")
+            add("error", "ope_invalid_probability_mass", bad_probability_mass, "candidate_probability must sum to 1 within each request")
+            add("error", "ope_missing_logged_observation", missing_logged_observation, "logged action requires reward and logging_propensity")
+            if "reward_model_prediction" in columns:
+                incomplete_q = sum(row.get("reward_model_prediction") in (None, "") for row in rows)
+                add("error", "ope_incomplete_reward_model", incomplete_q, "DR requires reward_model_prediction for every candidate action")
 
     suspicious = [column for column in columns if column.lower().startswith(("future_", "post_", "after_"))]
     if suspicious:
